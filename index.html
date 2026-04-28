@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.2.0/dist/chartjs-plugin-datalabels.min.js"></script>
+  <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&display=swap');
+    
+    :root { 
+      /* PALETA DE COLORES CORPORATIVA */
+      --bio-lima: #d0da3e; 
+      --bio-petrol: #015253; 
+      --bio-hierba: #65a847; 
+      --bio-bosque: #43804d; 
+      --bio-gris-palido: #d2dede; 
+      --bio-gris-medio: #84a2a1; 
+      --bio-oliva: #a3c542; 
+      --bio-esmeralda: #00a153; 
+
+      --bg-light: #F8FAFC;
+    }
+    
+    body { font-family: 'Plus Jakarta Sans', sans-serif; background-color: var(--bg-light); overflow-x: hidden; margin: 0; }
+    
+    .sidebar { width: 280px; background-color: white; height: 100vh; position: fixed; border-right: 1px solid #E2E8F0; display: flex; flex-direction: column; transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1); z-index: 50; transform: translateX(-100%); }
+    .sidebar.show-sidebar { transform: translateX(0); box-shadow: 4px 0 15px rgba(0,0,0,0.05); }
+    
+    .main-wrapper { margin-left: 0; transition: margin-left 0.3s cubic-bezier(0.4, 0, 0.2, 1); min-height: 100vh; display: flex; flex-direction: column; }
+    .main-wrapper.shifted { margin-left: 280px; }
+    
+    .topbar { background: var(--bio-petrol); height: 75px; display: flex; align-items: center; padding: 0 2rem; position: sticky; top: 0; z-index: 40; box-shadow: 0 4px 20px -5px rgba(1, 82, 83, 0.4);}
+    
+    .nav-item { padding: 12px 24px; display: flex; align-items: center; gap: 12px; color: #64748B; font-weight: 600; cursor: pointer; transition: all 0.2s; border-left: 4px solid transparent; font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.5px;}
+    .nav-item:hover, .nav-item.active { background-color: #F0FDF4; color: var(--bio-petrol); border-left-color: var(--bio-hierba); }
+    
+    .fade-in { animation: fadeIn 0.3s ease-out forwards; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+    
+    .card-interactiva { cursor: pointer; transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1); border: 1px solid transparent; }
+    .card-interactiva:hover { transform: translateY(-4px); box-shadow: 0 12px 20px -8px rgba(1,82,83,0.15); border-color: var(--bio-hierba); }
+    
+    .table-indicadores th { background-color: var(--bio-petrol); color: white; font-size: 0.7rem; text-transform: uppercase; padding: 12px; text-align: center; border: 1px solid rgba(255,255,255,0.1); white-space: nowrap;}
+    .table-indicadores td { font-size: 0.75rem; padding: 10px; border: 1px solid #E2E8F0; vertical-align: middle; }
+    
+    .bg-critico { background-color: #FEF2F2; color: #DC2626; font-weight: bold; } 
+    .bg-alerta { background-color: #FEF9C3; color: #CA8A04; font-weight: bold; }  
+    .bg-ideal { background-color: #F0FDF4; color: #16A34A; font-weight: bold; }   
+  </style>
+</head>
+<body>
+
+  <aside class="sidebar" id="sidebar">
+    <div class="p-5 border-b border-slate-100 flex justify-between items-center h-[75px]">
+      <div class="flex items-center gap-1">
+        <span class="material-icons text-xl text-[var(--bio-petrol)]">dashboard_customize</span>
+        <span class="text-xs font-black text-[var(--bio-petrol)] uppercase tracking-tight">Paneles de Control</span>
+      </div>
+      <button onclick="toggleSidebar()" class="lg:hidden text-slate-400 hover:text-slate-600"><span class="material-icons">close</span></button>
+    </div>
+    <div class="py-4 overflow-y-auto">
+      <div class="nav-item active" onclick="navegar('general')">
+        <span class="material-icons text-lg">dashboard</span> Panel General
+      </div>
+      <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest mt-6 mb-2 px-6">Equipos de Trabajo</p>
+      <div id="menu-areas"></div>
+    </div>
+  </aside>
+
+  <div id="overlay" onclick="toggleSidebar()" class="fixed inset-0 bg-slate-900/50 z-40 hidden backdrop-blur-sm transition-opacity"></div>
+
+  <div class="main-wrapper" id="mainWrapper">
+    <header class="topbar flex justify-between sticky top-0 z-40">
+      <div class="flex items-center gap-5">
+        <button onclick="toggleSidebar()" class="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white transition-colors flex items-center justify-center">
+          <span class="material-icons">menu</span>
+        </button>
+        <div id="breadcrumbs" class="flex items-center gap-2 text-sm font-bold text-white/90 flex-wrap"></div>
+      </div>
+      <div class="flex items-center gap-4">
+        <span class="text-[10px] font-black text-[var(--bio-petrol)] bg-[var(--bio-lima)] px-4 py-2 rounded-full shadow-sm tracking-widest uppercase" id="lbl-periodo">AÑO ACTUAL</span>
+        <div class="bg-white px-3 py-1 rounded-lg shadow-sm">
+          <img src="https://www.bioagricoladelllano.com.co/imagenes/conoce_factura/verticalcolor.png" alt="Logo Bioagrícola" class="h-10 object-contain">
+        </div>
+      </div>
+    </header>
+
+    <main class="p-6 md:p-10 flex-1">
+      <div id="app-content" class="fade-in max-w-[1400px] mx-auto"></div>
+    </main>
+  </div>
+
+  <script>
+    Chart.register(ChartDataLabels);
+
+    const fechaActual = new Date();
+    const mesActualIndex = 3; // Abril (Índice 3)
+    const anoActual = 2026; 
+    const nombresMeses = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
+    document.getElementById('lbl-periodo').innerText = `Período ${anoActual}`;
+
+    // --- BASE DE DATOS ---
+    const bdGeneral = {
+      "liderazgo": { nombre: "Liderazgo Facturación", avance: 95, color: "#d0da3e", icon: "stars" }, 
+      "liquidacion": { nombre: "Liquidación", avance: 88, color: "#015253", icon: "calculate" }, 
+      "informacion": { nombre: "Gestión de Información", avance: 92, color: "#65a847", icon: "analytics" }, 
+      "aprovechamiento": { nombre: "Aprovechamiento", avance: 75, color: "#43804d", icon: "recycling" }, 
+      "usuarios": { nombre: "Gestión de Usuarios", avance: 81, color: "#d2dede", icon: "group" }, 
+      "aforos": { nombre: "Aforos", avance: 90, color: "#84a2a1", icon: "straighten" }, 
+      "soporte": { nombre: "Soporte de Procesos", avance: 85, color: "#a3c542", icon: "settings" } 
+    };
+
+    const bdCargos = {
+      "liderazgo": {
+        "c1": { cargo: "Profesional Líder facturación", titular: "Claudia Martínez", avanceGral: 98, indicadores: [{meses:[95,100,98,99,0,0,0,0,0,0,0,0], acumulado:98}] },
+        "c2": { cargo: "Profesional I facturación", titular: "Jorge Silva", avanceGral: 95, indicadores: [{meses:[90,95,96,99,0,0,0,0,0,0,0,0], acumulado:95}] },
+        "c3": { cargo: "Asistente II facturación", titular: "Andrea Reyes", avanceGral: 92, indicadores: [{meses:[90,91,92,95,0,0,0,0,0,0,0,0], acumulado:92}] }
+      },
+      "liquidacion": {
+        "c4": { cargo: "Profesional II Liquidación", titular: "Luis Fernando", avanceGral: 90, indicadores: [{meses:[88,89,90,93,0,0,0,0,0,0,0,0], acumulado:90}] },
+        "c5": { cargo: "Analista I facturación", titular: "Carlos Pinto", avanceGral: 85, indicadores: [{meses:[80,82,85,93,0,0,0,0,0,0,0,0], acumulado:85}] },
+        "c6": { cargo: "Analista II facturación", titular: "Martha Blanco", avanceGral: 88, indicadores: [{meses:[88,85,88,91,0,0,0,0,0,0,0,0], acumulado:88}] }
+      },
+      "informacion": {
+        "c7": { cargo: "Coordinador Gestión Información", titular: "Pedro Alarcón", avanceGral: 92, indicadores: [{meses:[90,92,92,94,0,0,0,0,0,0,0,0], acumulado:92}] },
+        "c8": { cargo: "Analista II Información", titular: "Diana Cruz", avanceGral: 95, indicadores: [{meses:[92,95,95,98,0,0,0,0,0,0,0,0], acumulado:95}] },
+        "c9": { cargo: "Analista II Información", titular: "Camilo Vega", avanceGral: 89, indicadores: [{meses:[85,88,90,93,0,0,0,0,0,0,0,0], acumulado:89}] },
+        "c10": { cargo: "Analista II Información", titular: "Sofia Rendón", avanceGral: 92, indicadores: [{meses:[90,92,92,94,0,0,0,0,0,0,0,0], acumulado:92}] }
+      },
+      "aprovechamiento": {
+        "c11": { cargo: "Profesional II Aprovechamiento", titular: "Javier Moreno", avanceGral: 80, indicadores: [{meses:[75,80,82,83,0,0,0,0,0,0,0,0], acumulado:80}] },
+        "c12": { 
+          cargo: "Analista I Aprovechamiento", titular: "Carlos Gómez", avanceGral: 70,
+          indicadores: [{ ponderacion: "100%", nombre: "Toneladas Recolectadas", objetivo: "Pesaje...", formula: "Real / Meta", meses: [70, 75, 60, 65, 0,0,0,0,0,0,0,0], acumulado: 67.5 }]
+        }
+      },
+      "usuarios": {
+        "c13": { cargo: "Analista I Gestión usuarios", titular: "Ana Rojas", avanceGral: 85, indicadores: [{meses:[80,85,85,90,0,0,0,0,0,0,0,0], acumulado:85}] },
+        "c14": { 
+          cargo: "Analista II facturación en campo", titular: "María López", avanceGral: 78,
+          indicadores: [{ ponderacion: "100%", nombre: "Visitas de campo", objetivo: "N/A", formula: "N/A", meses: [80, 75, 88, 70, 0,0,0,0,0,0,0,0], acumulado: 78.25 }] 
+        },
+        "c15": { cargo: "Analista II facturación en campo", titular: "Diego Parra", avanceGral: 90, indicadores: [{meses:[88,90,90,92,0,0,0,0,0,0,0,0], acumulado:90}] },
+        "c16": { cargo: "Analista II facturación en campo", titular: "Laura Jiménez", avanceGral: 95, indicadores: [{meses:[92,95,96,97,0,0,0,0,0,0,0,0], acumulado:95}] },
+        "c17": { cargo: "Analista II facturación en campo", titular: "Oscar Ortiz", avanceGral: 88, indicadores: [{meses:[85,88,88,91,0,0,0,0,0,0,0,0], acumulado:88}] }
+      },
+      "aforos": {
+        "c18": { cargo: "Analista I Aforos", titular: "Miguel Ángel", avanceGral: 92, indicadores: [{meses:[90,92,92,94,0,0,0,0,0,0,0,0], acumulado:92}] },
+        "c19": { cargo: "Técnico III Aforador", titular: "Juan Díaz", avanceGral: 89, indicadores: [{meses:[85,88,90,93,0,0,0,0,0,0,0,0], acumulado:89}] },
+        "c20": { cargo: "Técnico III Aforador", titular: "Nelson Pardo", avanceGral: 94, indicadores: [{meses:[92,94,94,96,0,0,0,0,0,0,0,0], acumulado:94}] },
+        "c21": { cargo: "Técnico III Aforador", titular: "Alberto Ruiz", avanceGral: 80, indicadores: [{meses:[78,80,80,82,0,0,0,0,0,0,0,0], acumulado:80}] },
+        "c22": { cargo: "Técnico III Aforador", titular: "Fabián Castro", avanceGral: 77, indicadores: [{meses:[75,77,77,79,0,0,0,0,0,0,0,0], acumulado:77}] },
+        "c23": { cargo: "Técnico III Aforador", titular: "Esteban Mora", avanceGral: 85, indicadores: [{meses:[82,85,85,88,0,0,0,0,0,0,0,0], acumulado:85}] }
+      },
+      "soporte": {
+        "c24": { cargo: "Supervisor I facturación", titular: "Carolina Alba", avanceGral: 88, indicadores: [{meses:[85,88,88,91,0,0,0,0,0,0,0,0], acumulado:88}] },
+        "c25": { cargo: "Analista II Supernumerario", titular: "Víctor Luna", avanceGral: 84, indicadores: [{meses:[80,82,85,89,0,0,0,0,0,0,0,0], acumulado:84}] },
+        "c26": { cargo: "Auxiliar II facturación", titular: "Tania Mendieta", avanceGral: 91, indicadores: [{meses:[89,91,91,93,0,0,0,0,0,0,0,0], acumulado:91}] }
+      }
+    };
+
+    let chartGral = null, chartSalud = null, chartMensualGral = null, chartTendencia = null;
+
+    function toggleSidebar() {
+      const sidebar = document.getElementById('sidebar');
+      const wrapper = document.getElementById('mainWrapper');
+      sidebar.classList.toggle('show-sidebar');
+      if (window.innerWidth >= 1024) wrapper.classList.toggle('shifted');
+      else document.getElementById('overlay').classList.toggle('hidden');
+    }
+
+    function initMenu() {
+      const menu = document.getElementById('menu-areas');
+      for (const [key, area] of Object.entries(bdGeneral)) {
+        menu.innerHTML += `<div class="nav-item" id="nav-${key}" onclick="navegar('${key}')"><span class="material-icons text-lg" style="color: ${area.color}">${area.icon}</span> ${area.nombre}</div>`;
+      }
+    }
+
+    function actualizarMigas(ruta) {
+      document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
+      const b = document.getElementById('breadcrumbs');
+      if (ruta.length === 0) b.innerHTML = `<span class="flex items-center gap-1"><span class="material-icons text-sm">dashboard</span> General</span>`;
+      else if (ruta[0] === 'directorio') {
+        b.innerHTML = `<span class="cursor-pointer hover:text-white/70 flex items-center gap-1 transition-colors" onclick="navegar('general')"><span class="material-icons text-sm">dashboard</span> General</span><span class="material-icons text-sm text-white/50">chevron_right</span><span class="text-white uppercase font-black text-xs">Directorio del Equipo</span>`;
+      }
+      else if (ruta[0] === 'salud') {
+        const textS = ruta[1] === 'critico' ? 'Urgente' : 'Alerta';
+        const colorS = ruta[1] === 'critico' ? 'text-red-200' : 'text-amber-200';
+        b.innerHTML = `<span class="cursor-pointer hover:text-white/70 flex items-center gap-1 transition-colors" onclick="navegar('general')"><span class="material-icons text-sm">dashboard</span> General</span><span class="material-icons text-sm text-white/50">chevron_right</span><span class="${colorS} uppercase font-black text-xs">Filtro: ${textS}</span>`;
+      } else {
+        document.getElementById(`nav-${ruta[0]}`).classList.add('active');
+        let html = `<span class="cursor-pointer hover:text-white/70 flex items-center gap-1 transition-colors" onclick="navegar('general')"><span class="material-icons text-sm">dashboard</span> General</span><span class="material-icons text-sm text-white/50">chevron_right</span>`;
+        if (ruta.length === 1) html += `<span>${bdGeneral[ruta[0]].nombre}</span>`;
+        else {
+          html += `<span class="cursor-pointer hover:text-white/70 transition-colors" onclick="navegar('${ruta[0]}')">${bdGeneral[ruta[0]].nombre}</span><span class="material-icons text-sm text-white/50">chevron_right</span><span class="inline-block align-bottom opacity-80">${bdCargos[ruta[0]][ruta[1]].cargo}</span>`;
+        }
+        b.innerHTML = html;
+      }
+    }
+
+    function navegar(destino, subDestino = null) {
+      const content = document.getElementById('app-content');
+      content.classList.remove('fade-in'); void content.offsetWidth; content.classList.add('fade-in');
+      if (window.innerWidth < 1024 && document.getElementById('sidebar').classList.contains('show-sidebar')) toggleSidebar();
+
+      if (destino === 'general') { actualizarMigas([]); renderGeneral(content); } 
+      else if (destino === 'directorio') { actualizarMigas(['directorio']); renderDirectorioEquipo(content); }
+      else if (destino === 'salud') { actualizarMigas(['salud', subDestino]); renderDetalleSalud(content, subDestino); }
+      else if (subDestino) { actualizarMigas([destino, subDestino]); renderDetalleCargo(content, destino, subDestino); } 
+      else { actualizarMigas([destino]); renderDetalleArea(content, destino); }
+    }
+
+    // --- VISTA: DIRECTORIO DEL EQUIPO (NUEVO CON ORDENAMIENTO) ---
+    function renderDirectorioEquipo(contenedor) {
+      const mesesVisiblesHTML = nombresMeses.slice(0, mesActualIndex + 1).map((m, i) => `<option value="${i}">${m} ${anoActual}</option>`).join('');
+
+      let html = `
+        <div class="mb-8 flex flex-col md:flex-row md:items-end justify-between gap-4 border-b-2 border-slate-200 pb-6">
+          <div>
+            <h1 class="text-4xl lg:text-5xl font-black text-[var(--bio-petrol)] tracking-tight">Directorio del Equipo</h1>
+            <p class="text-slate-500 font-bold text-sm mt-3">Rendimiento individual de los 26 colaboradores.</p>
+          </div>
+          <div class="flex flex-col sm:flex-row gap-3">
+            <select id="dir-month" onchange="actualizarCuadriculaDirectorio()" class="bg-white border border-slate-300 text-slate-700 text-sm rounded-lg focus:ring-[var(--bio-hierba)] focus:border-[var(--bio-hierba)] block p-2.5 font-bold shadow-sm outline-none cursor-pointer">
+              <option value="acumulado">Acumulado Año (YTD)</option>
+              ${mesesVisiblesHTML}
+            </select>
+            <select id="dir-sort" onchange="actualizarCuadriculaDirectorio()" class="bg-white border border-slate-300 text-slate-700 text-sm rounded-lg focus:ring-[var(--bio-hierba)] focus:border-[var(--bio-hierba)] block p-2.5 font-bold shadow-sm outline-none cursor-pointer">
+              <option value="desc">Mayor a Menor Cumplimiento</option>
+              <option value="asc">Menor a Mayor Cumplimiento</option>
+              <option value="alpha">Orden Alfabético</option>
+            </select>
+          </div>
+        </div>
+        
+        <div class="flex gap-3 text-[10px] font-bold uppercase tracking-wider mb-6">
+            <span class="px-3 py-1 bg-green-100 text-green-700 rounded-md border border-green-200">Ideal (>91%)</span>
+            <span class="px-3 py-1 bg-amber-100 text-amber-700 rounded-md border border-amber-200">Alerta (80-90%)</span>
+            <span class="px-3 py-1 bg-red-100 text-red-700 rounded-md border border-red-200">Crítico (<80%)</span>
+        </div>
+
+        <div id="dir-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
+          </div>
+      `;
+      contenedor.innerHTML = html;
+      actualizarCuadriculaDirectorio(); // Disparo inicial
+    }
+
+    function actualizarCuadriculaDirectorio() {
+      const mesVal = document.getElementById('dir-month').value;
+      const sortVal = document.getElementById('dir-sort').value;
+      const grid = document.getElementById('dir-grid');
+
+      let colaboradores = [];
+      for(let areaKey in bdCargos) {
+        for(let cargoKey in bdCargos[areaKey]) {
+          const colab = bdCargos[areaKey][cargoKey];
+          let valorMostrar = 0;
+
+          if(mesVal === 'acumulado') {
+            valorMostrar = colab.avanceGral;
+          } else {
+            const mesIdx = parseInt(mesVal);
+            if(colab.indicadores && colab.indicadores.length > 0) {
+              let sum = 0, count = 0;
+              colab.indicadores.forEach(ind => {
+                if(ind.meses[mesIdx] > 0) { sum += ind.meses[mesIdx]; count++; }
+              });
+              valorMostrar = count > 0 ? Math.round(sum/count) : 0;
+            } else {
+              valorMostrar = colab.avanceGral; // Simulacro
+            }
+          }
+
+          colaboradores.push({
+            areaKey, cargoKey, areaNombre: bdGeneral[areaKey].nombre,
+            titular: colab.titular, cargo: colab.cargo, valor: valorMostrar
+          });
+        }
+      }
+
+      // Ordenamientos
+      if(sortVal === 'desc') colaboradores.sort((a,b) => b.valor - a.valor);
+      else if(sortVal === 'asc') colaboradores.sort((a,b) => a.valor - b.valor);
+      else if(sortVal === 'alpha') colaboradores.sort((a,b) => a.titular.localeCompare(b.titular));
+
+      let html = '';
+      colaboradores.forEach(colab => {
+          let colorBorde = colab.valor >= 91 ? 'border-[#16A34A]' : (colab.valor >= 80 ? 'border-[#F59E0B]' : 'border-[#EF4444]');
+          let colorTexto = colab.valor >= 91 ? 'text-[#16A34A]' : (colab.valor >= 80 ? 'text-[#F59E0B]' : 'text-[#EF4444]');
+          let inicial = colab.titular.charAt(0);
+
+          html += `
+            <div class="bg-white rounded-xl p-5 shadow-sm card-interactiva border-l-4 ${colorBorde} flex flex-col justify-between" onclick="navegar('${colab.areaKey}', '${colab.cargoKey}')">
+              <div class="flex justify-between items-start mb-4">
+                <div class="flex items-center gap-3">
+                  <div class="w-10 h-10 rounded-full bg-slate-100 flex items-center justify-center text-[var(--bio-petrol)] font-black text-lg shadow-inner">${inicial}</div>
+                  <div>
+                    <h4 class="font-black text-slate-800 text-sm leading-tight">${colab.titular}</h4>
+                    <span class="text-[9px] font-bold text-slate-400 uppercase tracking-widest">${colab.areaNombre}</span>
+                  </div>
+                </div>
+              </div>
+              <p class="text-xs text-[var(--bio-petrol)] font-semibold mt-1 mb-4 leading-snug flex-1">${colab.cargo}</p>
+              <div class="flex justify-between items-center border-t border-slate-100 pt-3">
+                <span class="text-[9px] font-bold text-slate-400 uppercase flex items-center gap-1 hover:text-[var(--bio-hierba)] transition-colors">Revisar Matriz <span class="material-icons text-[12px]">arrow_forward</span></span>
+                <span class="text-2xl font-black ${colorTexto}">${colab.valor}%</span>
+              </div>
+            </div>
+          `;
+      });
+      grid.innerHTML = html;
+    }
+
+    // --- VISTA 1: PANEL GENERAL (82% FIJO) ---
+    function renderGeneral(contenedor) {
+      const labelsAreas = Object.values(bdGeneral).map(a => a.nombre);
+      const dataAvanceArea = Object.values(bdGeneral).map(a => a.avance);
+      const coloresElegantes = ['#015253', '#0F766E', '#1E293B', '#334155', '#43804D', '#475569', '#2F4F4F'];
+      
+      // FIJAMOS EL PROMEDIO GENERAL EN 82% COMO FUE SOLICITADO
+      const promGral = 82; 
+      
+      const topArea = Object.values(bdGeneral).reduce((prev, current) => (prev.avance > current.avance) ? prev : current);
+      const mesesVisibles = nombresMeses.slice(0, mesActualIndex + 1);
+      const dataTendenciaMensual = mesesVisibles.map((_, i) => 80 + Math.floor(Math.random() * 15)); 
+
+      let countCritico = 0, countAlerta = 0, countIdeal = 0;
+      for(let area in bdCargos) {
+        for(let cargo in bdCargos[area]) {
+          bdCargos[area][cargo].indicadores?.forEach(ind => {
+            if(ind.acumulado < 80) countCritico++;
+            else if(ind.acumulado < 91) countAlerta++;
+            else countIdeal++;
+          });
+        }
+      }
+      const totalInd = countCritico + countAlerta + countIdeal;
+      const pctIdeal = totalInd > 0 ? Math.round((countIdeal/totalInd)*100) : 100;
+      const pctAlerta = totalInd > 0 ? Math.round((countAlerta/totalInd)*100) : 0;
+      const pctCritico = totalInd > 0 ? Math.round((countCritico/totalInd)*100) : 0;
+
+      let html = `
+        <div class="mb-8 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+          <div class="flex-1">
+            <h1 class="text-4xl lg:text-5xl font-black text-[var(--bio-petrol)] tracking-tight">Team Facturación</h1>
+            <p class="text-slate-500 font-bold text-sm mt-3 leading-relaxed max-w-2xl">
+              🎯 El equipo mantiene un rendimiento del <span class="text-[var(--bio-hierba)] font-black">${promGral}%</span>. El área con mejor desempeño actual es <span class="text-[var(--bio-petrol)]">${topArea.nombre}</span> (${topArea.avance}%). Se requiere atención urgente en <span class="text-red-500">${countCritico}</span> indicadores.
+            </p>
+          </div>
+          
+          <div class="lg:text-right shrink-0">
+            <button onclick="navegar('directorio')" class="bg-[var(--bio-petrol)] hover:bg-[var(--bio-bosque)] text-white px-6 py-4 rounded-xl shadow-lg transition-transform transform hover:-translate-y-1 flex items-center justify-center gap-3 font-bold text-sm w-full lg:w-auto border border-[var(--bio-petrol)]">
+              <span class="material-icons">groups</span> Directorio del Equipo
+            </button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5 mb-8">
+          <div class="bg-white rounded-xl p-6 border border-slate-200 shadow-sm flex flex-col justify-between hover:shadow-md transition-shadow">
+            <span class="text-slate-500 font-bold text-[10px] uppercase tracking-widest mb-3">Cumplimiento Global</span>
+            <div class="flex items-baseline gap-2">
+              <span class="text-5xl font-black text-[#1E293B]">${promGral}%</span>
+              <span class="text-[#16A34A] font-bold text-sm flex items-center"><span class="material-icons text-[16px]">arrow_upward</span> 2.4%</span>
+            </div>
+          </div>
+          <div class="bg-white rounded-xl p-6 border border-slate-200 shadow-sm flex flex-col justify-between hover:shadow-md transition-shadow">
+            <span class="text-slate-500 font-bold text-[10px] uppercase tracking-widest mb-3">Fuerza Laboral</span>
+            <div class="flex items-baseline gap-2">
+              <span class="text-5xl font-black text-[#1E293B]">26</span>
+              <span class="text-[#475569] font-bold text-sm">Colaboradores</span>
+            </div>
+          </div>
+          <div class="bg-white rounded-xl p-6 border border-slate-200 shadow-sm flex items-center justify-between cursor-pointer hover:border-amber-300 hover:bg-amber-50/30 transition-all" onclick="navegar('salud', 'alerta')">
+            <span class="text-slate-500 font-bold text-[10px] uppercase tracking-widest w-1/2 leading-relaxed">Áreas en Alerta (<90%)</span>
+            <span class="text-5xl font-black text-[#F59E0B]">${countAlerta}</span>
+          </div>
+          <div class="bg-white rounded-xl p-6 border border-slate-200 shadow-sm flex items-center justify-between cursor-pointer hover:border-red-300 hover:bg-red-50/30 transition-all" onclick="navegar('salud', 'critico')">
+            <span class="text-slate-500 font-bold text-[10px] uppercase tracking-widest w-1/2 leading-relaxed">Atención Urgente (<80%)</span>
+            <span class="text-5xl font-black text-[#EF4444]">${countCritico}</span>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
+          <div class="bg-white rounded-2xl p-8 shadow-sm border border-slate-200 flex flex-col items-center justify-center">
+            <h3 class="text-sm font-black text-slate-600 uppercase tracking-widest mb-6 text-center">Salud de la Operación</h3>
+            <div class="flex-1 relative flex items-center justify-center w-full" style="min-height: 250px;">
+              <canvas id="chartSalud"></canvas>
+              <div class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none mt-2">
+                <span class="text-5xl font-black text-[#1E293B]">${pctIdeal}%</span>
+                <span class="text-[11px] font-bold text-[#16A34A] uppercase tracking-widest mt-1">Óptimo</span>
+              </div>
+            </div>
+            <div class="flex justify-center gap-5 mt-8 text-[10px] font-black uppercase text-slate-800">
+              <div class="flex items-center gap-1.5"><span class="w-3.5 h-3.5 rounded-full bg-[#16A34A]"></span> Ideal</div>
+              <div class="flex items-center gap-1.5"><span class="w-3.5 h-3.5 rounded-full bg-[#F59E0B]"></span> Alerta</div>
+              <div class="flex items-center gap-1.5"><span class="w-3.5 h-3.5 rounded-full bg-[#DC2626]"></span> Crítico</div>
+            </div>
+          </div>
+          <div class="lg:col-span-2 bg-white rounded-2xl p-8 shadow-sm border border-slate-200 flex flex-col">
+            <div class="flex justify-between items-start mb-6">
+              <div>
+                <h3 class="text-sm font-black text-slate-600 uppercase tracking-widest">Desempeño por Equipos</h3>
+                <p class="text-[10px] text-slate-400 mt-1">Haz clic en una barra para profundizar en el área.</p>
+              </div>
+            </div>
+            <div class="flex-1" style="min-height: 240px;"><canvas id="chartPrincipal"></canvas></div>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl p-8 shadow-sm border border-slate-200">
+          <h3 class="text-sm font-black text-slate-600 uppercase tracking-widest mb-6 flex items-center gap-2">
+            <span class="material-icons text-[var(--bio-hierba)]">ssid_chart</span> Evolución Histórica (${anoActual})
+          </h3>
+          <div style="height: 280px;"><canvas id="chartMensualGral"></canvas></div>
+        </div>
+      `;
+      contenedor.innerHTML = html;
+
+      // Render BARRAS
+      if(chartGral) chartGral.destroy();
+      chartGral = new Chart(document.getElementById('chartPrincipal'), {
+        type: 'bar',
+        data: { labels: labelsAreas, datasets: [{ data: dataAvanceArea, backgroundColor: coloresElegantes, borderRadius: 6, barPercentage: 0.6 }] },
+        options: { 
+          responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, datalabels: { display: true, anchor: 'end', align: 'top', color: '#64748B', font: { weight: 'bold', family: 'Plus Jakarta Sans', size: 11 }, formatter: (value) => value + '%' } }, 
+          scales: { y: { max: 115, grid: { color: '#F1F5F9', borderDash: [4,4], drawBorder: false }, ticks: { color: '#64748B', stepSize: 20 } }, x: { grid: { display: false, drawBorder: false }, ticks: { maxRotation: 0, minRotation: 0, color: '#64748B', font: { family: 'Plus Jakarta Sans', weight: 'bold', size: 10 }, callback: function(val) { const label = this.getLabelForValue(val); if (label === 'Liderazgo Facturación') return ['Liderazgo', 'Facturación']; if (label === 'Gestión de Información') return ['Gestión de', 'Información']; if (label === 'Gestión de Usuarios') return ['Gestión de', 'Usuarios']; if (label === 'Soporte de Procesos') return ['Soporte de', 'Procesos']; return label; } } } }, 
+          onClick: (e, els) => { if (els.length > 0) navegar(Object.keys(bdGeneral)[els[0].index]); } 
+        }
+      });
+
+      // GRÁFICO SALUD
+      if(chartSalud) chartSalud.destroy();
+      chartSalud = new Chart(document.getElementById('chartSalud'), {
+        type: 'doughnut',
+        data: { labels: ['Ideal (>91%)', 'Alerta (80-90%)', 'Crítico (<80%)'], datasets: [{ data: [pctIdeal, pctAlerta, pctCritico], backgroundColor: ['#16A34A', '#F59E0B', '#DC2626'], borderWidth: 0, borderRadius: 20, spacing: 5, hoverOffset: 5 }] },
+        options: { responsive: true, maintainAspectRatio: false, cutout: '65%', plugins: { legend: { display: false }, datalabels: { display: false } }, onClick: (e, els) => { if (els.length > 0) { const state = ['ideal', 'alerta', 'critico'][els[0].index]; navegar('salud', state); } } }
+      });
+
+      // GRÁFICA EVOLUCIÓN HISTÓRICA
+      if(chartMensualGral) chartMensualGral.destroy();
+      chartMensualGral = new Chart(document.getElementById('chartMensualGral'), {
+        type: 'line',
+        data: { labels: mesesVisibles, datasets: [{ data: dataTendenciaMensual, borderColor: 'var(--bio-hierba)', backgroundColor: 'rgba(101, 168, 71, 0.1)', borderWidth: 3, pointBackgroundColor: 'var(--bio-petrol)', pointBorderColor: '#fff', fill: true, tension: 0.4, pointRadius: 4, pointHoverRadius: 6 }] },
+        options: { responsive: true, maintainAspectRatio: false, layout: { padding: { top: 30 } }, plugins: { legend: { display: false }, datalabels: { display: true, align: 'top', color: '#015253', font: { weight: 'bold', family: 'Plus Jakarta Sans', size: 12 }, formatter: (value) => value + '%', offset: 6 } }, scales: { y: { min: 0, max: 100, grid:{ color: '#F1F5F9', borderDash: [4,4], drawBorder: false }, ticks: { color: '#64748B' } }, x: { grid: { display: false, drawBorder: false }, ticks:{ font: {family: 'Plus Jakarta Sans', weight: 'bold'}, color: '#64748B' } } } }
+      });
+    }
+
+    // --- VISTAS SECUNDARIAS ---
+    function renderDetalleSalud(contenedor, estado) {
+      const config = { 'critico': { titulo: "Atención Urgente (<80%)", color: "text-red-600", border: "border-red-500", bg: "bg-red-50" }, 'alerta': { titulo: "Áreas en Alerta (80% - 90%)", color: "text-amber-600", border: "border-amber-400", bg: "bg-amber-50" }, 'ideal': { titulo: "Indicadores Óptimos", color: "text-green-600", border: "border-green-500", bg: "bg-green-50" } };
+      const cfg = config[estado];
+      let html = `<div class="mb-8"><h1 class="text-3xl font-black ${cfg.color} tracking-tight">${cfg.titulo}</h1></div><div class="grid grid-cols-1 gap-6">`;
+      let hayDatos = false;
+      for(let areaKey in bdCargos) {
+        let areaHtml = `<div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden"><div class="bg-slate-50 px-6 py-4 border-b border-slate-200"><h2 class="font-black text-[var(--bio-petrol)] uppercase flex items-center gap-2"><span class="material-icons">${bdGeneral[areaKey].icon}</span> ${bdGeneral[areaKey].nombre}</h2></div><div class="p-6 grid grid-cols-1 md:grid-cols-2 gap-4">`;
+        let areaTieneInd = false;
+        for(let cargoKey in bdCargos[areaKey]) {
+          bdCargos[areaKey][cargoKey].indicadores?.forEach(ind => {
+            let evalua = false;
+            if(estado === 'critico' && ind.acumulado < 80) evalua = true;
+            if(estado === 'alerta' && ind.acumulado >= 80 && ind.acumulado < 91) evalua = true;
+            if(estado === 'ideal' && ind.acumulado >= 91) evalua = true;
+            if(evalua) {
+              hayDatos = true; areaTieneInd = true;
+              areaHtml += `<div class="p-5 rounded-xl border-l-4 ${cfg.border} ${cfg.bg}"><div class="flex justify-between items-start mb-2"><span class="text-[10px] font-black text-slate-500 uppercase bg-white px-2 py-1 rounded-sm shadow-sm">${bdCargos[areaKey][cargoKey].titular}</span><span class="text-xl font-black ${cfg.color}">${ind.acumulado}%</span></div><h4 class="font-bold text-slate-800 text-sm mb-1">${ind.nombre}</h4><p class="text-xs text-slate-500 mb-4">${bdCargos[areaKey][cargoKey].cargo}</p><button onclick="navegar('${areaKey}', '${cargoKey}')" class="text-xs font-bold text-[var(--bio-petrol)] hover:underline flex items-center gap-1">Revisar Matriz <span class="material-icons text-[14px]">arrow_forward</span></button></div>`;
+            }
+          });
+        }
+        areaHtml += `</div></div>`;
+        if(areaTieneInd) html += areaHtml;
+      }
+      if(!hayDatos) html += `<div class="p-10 text-center text-slate-400 font-bold bg-white rounded-xl shadow-sm">No hay indicadores en este estado.</div>`;
+      contenedor.innerHTML = html + `</div>`;
+    }
+
+    function renderDetalleArea(contenedor, areaKey) {
+      const area = bdGeneral[areaKey];
+      const cargos = bdCargos[areaKey] || {};
+      let html = `<div class="flex flex-col md:flex-row md:justify-between md:items-end mb-8 border-b-2 pb-6" style="border-color: ${area.color}"><div><div class="flex items-center gap-3"><div class="p-3 rounded-xl text-white" style="background-color: ${area.color}"><span class="material-icons">${area.icon}</span></div><h1 class="text-3xl lg:text-4xl font-black text-slate-800 tracking-tight">${area.nombre}</h1></div></div><div class="md:text-right bg-white p-4 rounded-xl border border-slate-200 shadow-sm min-w-[150px]"><span class="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-1">Promedio Área</span><span class="text-4xl font-black" style="color: ${area.color}">${area.avance}%</span></div></div><div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">`;
+      if (Object.keys(cargos).length === 0) html += `<p class="col-span-full text-slate-400 italic bg-white p-10 rounded-xl text-center shadow-sm">Aún no hay cargos registrados.</p>`;
+      else {
+        for (const [key, data] of Object.entries(cargos)) {
+          let semaforo = data.avanceGral >= 91 ? 'border-[#16A34A]' : (data.avanceGral >= 80 ? 'border-[#F59E0B]' : 'border-[#EF4444]');
+          html += `<div class="bg-white rounded-xl p-6 shadow-sm card-interactiva border-l-4 ${semaforo} flex flex-col justify-between" onclick="navegar('${areaKey}', '${key}')"><div><span class="text-[10px] bg-slate-100 text-slate-600 font-black px-3 py-1 rounded-md uppercase tracking-wider">${data.titular}</span><h3 class="font-bold text-[var(--bio-petrol)] mt-4 leading-tight text-lg">${data.cargo}</h3></div><div class="mt-6 pt-4 border-t border-slate-100 flex justify-between items-center"><span class="text-[10px] font-bold text-slate-400 uppercase flex items-center gap-1">Ver Matriz <span class="material-icons text-[14px]">arrow_forward</span></span><span class="text-2xl font-black text-slate-800">${data.avanceGral}%</span></div></div>`;
+        }
+      }
+      contenedor.innerHTML = html + `</div>`;
+    }
+
+    function renderDetalleCargo(contenedor, areaKey, cargoKey) {
+      const cargo = bdCargos[areaKey][cargoKey];
+      const mesesVisibles = nombresMeses.slice(0, mesActualIndex + 1);
+      let promediosMeses = Array(mesesVisibles.length).fill(0);
+      if(cargo.indicadores && cargo.indicadores.length > 0) {
+        for(let i=0; i<=mesActualIndex; i++) {
+          let sum = 0, count = 0;
+          cargo.indicadores.forEach(ind => { if(ind.meses[i] > 0) { sum += ind.meses[i]; count++; }});
+          promediosMeses[i] = count > 0 ? (sum/count).toFixed(1) : null;
+        }
+      }
+      let html = `<div class="mb-8 flex flex-col justify-between gap-4"><div><h1 class="text-2xl lg:text-3xl font-black text-[var(--bio-petrol)] uppercase leading-tight">${cargo.cargo}</h1><p class="text-slate-500 font-bold text-sm mt-2 flex items-center gap-2"><span class="material-icons text-sm text-[var(--bio-hierba)]">person</span> Titular: <span class="text-[var(--bio-hierba)]">${cargo.titular}</span></p></div></div><div class="bg-white rounded-2xl p-6 shadow-sm border border-slate-200 mb-8"><h3 class="text-sm font-black text-slate-600 uppercase tracking-widest mb-6 flex items-center gap-2"><span class="material-icons text-[var(--bio-bosque)]">trending_up</span> Evolución (${anoActual})</h3><div style="height: 250px;"><canvas id="chartTendencia"></canvas></div></div><div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden"><div class="p-5 bg-slate-50 border-b border-slate-200 flex flex-col md:flex-row justify-between md:items-center gap-4"><h3 class="font-bold text-[var(--bio-petrol)] text-sm flex items-center gap-2"><span class="material-icons text-[var(--bio-hierba)]">table_chart</span> Matriz de Medición</h3><div class="flex flex-wrap gap-2 text-[10px] font-bold uppercase tracking-wider"><span class="px-3 py-1 bg-critico rounded-md border border-red-200">Crítico (<80%)</span><span class="px-3 py-1 bg-alerta rounded-md border border-amber-200">Aceptable (80-90%)</span><span class="px-3 py-1 bg-ideal rounded-md border border-green-200">Ideal (>91%)</span></div></div><div class="overflow-x-auto"><table class="w-full table-indicadores border-collapse min-w-[1000px]"><thead><tr><th>Pond.</th><th>Nombre Indicador</th><th>Fórmula</th><th colspan="12" class="border-b-0 border-white/20">Meses Evaluados (%)</th><th class="bg-[var(--bio-hierba)] font-black text-white">Acum.</th></tr><tr>${nombresMeses.map(m => `<th class="w-10 bg-black/20">${m}</th>`).join('')}</tr></thead><tbody>`;
+      if (cargo.indicadores && cargo.indicadores.length > 0) {
+        cargo.indicadores.forEach(ind => {
+          const getColorClass = (val) => { if (val === 0 || val == null) return 'text-slate-300 bg-slate-50'; if (val < 80) return 'bg-critico'; if (val < 91) return 'bg-alerta'; return 'bg-ideal'; };
+          let mesesHtml = nombresMeses.map((_, i) => { if (i > mesActualIndex) return `<td class="text-center text-slate-300 bg-slate-50">-</td>`; const val = ind.meses[i]; return `<td class="text-center font-bold ${getColorClass(val)}">${val > 0 ? val+'%' : '-'}</td>`; }).join('');
+          html += `<tr class="hover:bg-slate-50 transition-colors"><td class="text-center font-black text-[var(--bio-petrol)] text-base">${ind.ponderacion}</td><td class="font-bold text-[var(--bio-petrol)] leading-tight h-10">${ind.nombre}</td><td class="text-slate-600 text-[10px] font-mono leading-tight">${ind.formula}</td>${mesesHtml}<td class="text-center font-black text-base ${getColorClass(ind.acumulado)} border-l-2 border-slate-200">${ind.acumulado}%</td></tr>`;
+        });
+      } else html += `<tr><td colspan="16" class="text-center py-12 text-slate-400 font-bold bg-slate-50">No hay indicadores</td></tr>`;
+      contenedor.innerHTML = html + `</tbody></table></div></div>`;
+
+      if(chartTendencia) chartTendencia.destroy();
+      chartTendencia = new Chart(document.getElementById('chartTendencia').getContext('2d'), { type: 'line', data: { labels: mesesVisibles, datasets: [{ data: promediosMeses, borderColor: 'var(--bio-bosque)', backgroundColor: 'rgba(67, 128, 77, 0.1)', borderWidth: 3, pointBackgroundColor: 'var(--bio-petrol)', fill: true, tension: 0.3, spanGaps: true }] }, options: { responsive: true, maintainAspectRatio: false, layout: { padding: { top: 30 } }, plugins: { legend: { display: false }, datalabels: { display: true, align: 'top', color: '#015253', font: { weight: 'bold', family: 'Plus Jakarta Sans', size: 12 }, formatter: (value) => value + '%', offset: 6 } }, scales: { y: { min: 0, max: 100, grid: { color: '#F1F5F9', borderDash: [4,4], drawBorder: false }, ticks: { color: '#64748B' } }, x: { grid: { display: false, drawBorder: false }, ticks: { font: {family: 'Plus Jakarta Sans', weight: 'bold'}, color: '#64748B' } } } } });
+    }
+
+    window.onload = () => { initMenu(); navegar('general'); };
+  </script>
+</body>
+</html>
